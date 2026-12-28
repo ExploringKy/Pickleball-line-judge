@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Line Judge">
+<meta name="theme-color" content="#101d20">
+<title>Pickleball Line Judge</title>
+<style>
+:root{color-scheme:dark;--bg:#101d20;--panel:#17282b;--line:#2d4447;--ink:#f5f8ef;--muted:#a5b9b9;--lime:#c8f55d;--red:#ff7774;--gold:#ffce70}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:1050px;margin:auto;padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.logo{height:48px;width:48px;border-radius:15px;background:var(--lime);color:#142429;display:grid;place-items:center;font-size:26px;flex:none}
+h1{font-size:22px;font-weight:750;letter-spacing:-.6px;line-height:1.15;margin:0}
+header small{display:block;color:var(--muted);margin-top:3px}
+.panel{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:14px;margin-top:13px}
+.stage{position:relative;background:#081213;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation}
+#screen{min-height:145px}
+video{position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none}
+#camera-label{position:absolute;top:10px;left:10px;background:#101d20dd;padding:5px 9px;border-radius:10px;font-size:12px;font-weight:750;letter-spacing:.3px;pointer-events:none}
+#fps{position:absolute;top:10px;right:10px;background:#101d20dd;padding:5px 9px;border-radius:10px;font-size:12px;pointer-events:none}
+#guide{min-height:48px;padding:10px 2px 3px;font-size:14px;color:var(--muted)}
+.call{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:84px}
+#call{font-size:36px;font-weight:850;letter-spacing:-1.6px;line-height:1}
+#call[data-kind=in]{color:var(--lime)}#call[data-kind=out]{color:var(--red)}#call[data-kind=review]{color:var(--gold)}
+#detail{font-size:13px;color:var(--muted);margin-top:6px}
+button,select,input{font:inherit}
+button{appearance:none;border:1px solid var(--line);background:#22373a;border-radius:12px;color:var(--ink);padding:11px 13px;font-weight:650;min-height:46px;cursor:pointer}
+button.primary{background:var(--lime);border-color:var(--lime);color:#172322}
+button:disabled{opacity:.37;cursor:default}
+button:active:not(:disabled){transform:scale(.98)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 120px}
+.controls{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+h2{font-size:15px;margin:0 0 10px;letter-spacing:.1px}
+.help{font-size:13px;color:var(--muted);margin:8px 0 0}
+.setting{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0}
+.setting label{font-size:14px}
+input[type=checkbox]{width:21px;height:21px;accent-color:var(--lime)}
+select{border-radius:9px;background:#22373a;color:var(--ink);padding:8px;border:1px solid var(--line);max-width:65%}
+#swatch{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle;background:#d5f52a;border:1px solid #fff;margin:0 4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center;margin-top:10px}
+.stats div{border:1px solid var(--line);border-radius:12px;padding:8px 3px}
+.stats strong{display:block;font-size:20px}.stats small{color:var(--muted)}
+#history{list-style:none;padding:0;margin:10px 0 0;font-size:13px}
+#history li{padding:7px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+#history li span:first-child{font-weight:700}
+details summary{cursor:pointer;font-weight:650}
+details ol{font-size:14px;color:var(--muted);padding-left:20px}
+.warning{color:var(--gold);font-size:12px;line-height:1.4;margin:12px 0 0}
+#replayBar{display:none;gap:8px;margin-top:8px}#replayBar.show{display:flex}
+#replaySlider{flex:1;min-width:70px;accent-color:var(--lime)}
+@media(min-width:800px){main{padding:24px}.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:14px}.side .panel:first-child{margin-top:0}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo" aria-hidden="true">◉</div><div><h1>Pickleball Line Judge</h1><small>Practice edition · v0.1</small></div></header>
+<div class="layout">
+<div>
+<div class="stage">
+<video id="video" playsinline muted autoplay></video>
+<canvas id="screen" width="768" height="432" aria-label="Camera view and court calibration"></canvas>
+<div id="camera-label">CAMERA OFF</div><div id="fps">—</div>
+</div>
+<div id="guide">Start your rear camera or try the simulated court.</div>
+<div id="replayBar"><button id="liveBtn">Back to live</button><input id="replaySlider" aria-label="Replay frame" type="range" min="0" max="0" value="0"><button id="playReplay">Play</button></div>
+<div class="panel call" aria-live="polite">
+<div><div id="call" data-kind="idle">READY</div><div id="detail">Waiting for a court</div></div>
+<button id="replayBtn" disabled>Replay</button>
+</div>
+<div class="panel">
+<div class="row"><button id="cameraBtn" class="primary">Start camera</button><button id="demoBtn">Practice demo</button><button id="stopBtn" disabled>Stop camera</button></div>
+<div class="controls"><button id="calBtn" disabled>Mark court corners</button><button id="sampleBtn" disabled>Tap ball color</button><button id="trackBtn" disabled class="primary">Start tracking</button><button id="resetBtn" disabled>Reset court</button></div>
+</div>
+</div>
+<div class="side">
+<div class="panel">
+<h2>Ball & announcements</h2>
+<div class="setting"><label for="color">Ball color <i id="swatch"></i></label><select id="color"><option value="yellow">Neon yellow / green</option><option value="orange">Orange</option><option value="pink">Pink</option><option value="sample" disabled>Sampled color</option></select></div>
+<div class="setting"><label for="audio">Speak IN / OUT</label><input type="checkbox" id="audio" checked></div>
+<div class="setting"><label for="margin">Review near lines</label><select id="margin"><option value="0.4">16 in / 40 cm</option><option value="0.6" selected>24 in / 60 cm</option><option value="0.9">35 in / 90 cm</option></select></div>
+<button id="testAudio" style="width:100%">Test audio</button>
+<p class="help">The review zone suppresses calls near any boundary. It is a conservative setting, not an accuracy guarantee.</p>
+</div>
+<div class="panel">
+<h2>Session estimates</h2>
+<div class="stats"><div><strong id="nIn">0</strong><small>IN</small></div><div><strong id="nOut">0</strong><small>OUT</small></div><div><strong id="nReview">0</strong><small>REVIEW</small></div></div>
+<ul id="history" aria-label="Recent estimates"></ul>
+<button id="clearBtn" style="width:100%;margin-top:10px">Clear estimates</button>
+</div>
+<div class="panel">
+<details open><summary>Set up your court</summary><ol><li>Mount the phone securely in landscape, centered and elevated behind the baseline. Include space outside the lines.</li><li>Start camera and allow access. Tap Mark court corners. Tap the four <b>outermost</b> line intersections in the order shown.</li><li>Select the ball color, or hold a ball still and tap it on the screen. Enable audio and test it.</li><li>Start tracking. Practice with a few obvious bounces before playing. Recalibrate if the phone moves.</li></ol></details>
+<p class="warning">Experimental single-camera tracking: apparent bounces and line calls can be wrong or missed, especially with people blocking the ball or on the far side. Do not use for officiating. A missed call does not mean IN. Replay and use human judgment. Video stays on this device; replay is temporary and disappears on refresh.</p>
+</div>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), video=$('video'), screen=$('screen'), ctx=screen.getContext('2d'), analysis=document.createElement('canvas'), ac=analysis.getContext('2d',{willReadFrequently:true});
+let stream=null, mode='off', calibrating=false, sampling=false, tracking=false, corners=[], map=null, points=[], lastSeen=0, lastProcessed=0, lastFrameTime=-1, lastCallAt=-1e9, prevMask=null, fps=0, lastRender=0, loopId=0, replay=false, replayTimer=null, wakeLock=null, frameBuffer=[], lastClip=[], lastBufferTime=0, demoStart=0, sourceW=0,sourceH=0, sampledHue=65, sampledSat=.5, sampledVal=.5, records=[], counts={in:0,out:0,review:0}, lastMarker=null, liveStatus='Waiting for a court';
+const names=['near LEFT','near RIGHT','far RIGHT','far LEFT'];
+const DEMO_CORNERS=[{x:.13,y:.85},{x:.87,y:.85},{x:.65,y:.24},{x:.35,y:.24}];
+const presets={yellow:{h:70,t:37,s:.40,v:.55,c:'#d5f52a'},orange:{h:25,t:24,s:.53,v:.54,c:'#ff8e29'},pink:{h:322,t:40,s:.43,v:.55,c:'#ff5fb5'}};
+function guide(t){$('guide').textContent=t}
+function setCall(k,t,detail){$('call').dataset.kind=k;$('call').textContent=t;$('detail').textContent=detail}
+function update(){
+ const running=mode!=='off';
+ $('cameraBtn').disabled=mode==='camera';$('demoBtn').disabled=mode==='demo';$('stopBtn').disabled=!running;
+ $('calBtn').disabled=!running||replay;$('sampleBtn').disabled=!running||replay;$('resetBtn').disabled=!running||replay;
+ $('trackBtn').disabled=!running||!map||calibrating||sampling||replay;
+ $('trackBtn').textContent=tracking?'Pause tracking':'Start tracking';
+ $('replayBtn').disabled=!(lastClip.length||frameBuffer.length)||replay;
+ $('camera-label').textContent=replay?'REPLAY':mode==='demo'?'SIMULATION':mode==='camera'?(tracking?'TRACKING':'LIVE CAMERA'):'CAMERA OFF';
+}
+function speak(text,force=false){
+ if((!$('audio').checked&&!force)||!('speechSynthesis'in window))return;
+ try{const s=new SpeechSynthesisUtterance(text);s.lang='en-US';s.rate=1.0;s.volume=1;speechSynthesis.cancel();speechSynthesis.speak(s)}catch(e){guide('Audio unavailable: '+e.message)}
+}
+function requestWake(){if(navigator.wakeLock&&!document.hidden&&!wakeLock)navigator.wakeLock.request('screen').then(x=>{wakeLock=x;x.addEventListener('release',()=>{if(wakeLock===x)wakeLock=null})}).catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode!=='off')requestWake();if(document.hidden){resetTracker();lastProcessed=0;}});
+function resetTracker(){points=[];prevMask=null;lastSeen=0;lastProcessed=0;lastFrameTime=-1;fps=0;lastMarker=null;lastCallAt=-1e9}
+function clearReplay(){frameBuffer=[];lastClip=[];lastBufferTime=0}
+function resetCourt(){tracking=false;calibrating=false;sampling=false;corners=[];map=null;resetTracker();clearReplay();setCall('idle','READY','Mark the four court corners');guide('Camera is ready. Mark court corners.');update()}
+function stop(){
+ if(loopId)cancelAnimationFrame(loopId);loopId=0;if(replayTimer)clearInterval(replayTimer);replayTimer=null;replay=false;$('replayBar').classList.remove('show');
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;mode='off';tracking=false;calibrating=false;sampling=false;corners=[];map=null;
+ resetTracker();clearReplay();if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}
+ ctx.fillStyle='#091617';ctx.fillRect(0,0,screen.width,screen.height);placeholder();$('fps').textContent='—';guide('Start your rear camera or try the simulated court.');setCall('idle','READY','Camera stopped');update()
+}
+function placeholder(){ctx.fillStyle='#a5b9b9';ctx.font='600 22px system-ui';ctx.textAlign='center';ctx.fillText('Court camera',screen.width/2,screen.height/2);ctx.font='15px system-ui';ctx.fillText('Start camera to begin',screen.width/2,screen.height/2+27);ctx.textAlign='left'}
+async function startCamera(){
+ stop();$('cameraBtn').disabled=true;guide('Requesting rear camera access…');
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){guide('Camera requires HTTPS. Open the GitHub Pages address in Safari, not a file preview.');update();return}
+ try{
+ stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60,max:60}}});
+ video.srcObject=stream;await video.play();mode='camera';sourceW=video.videoWidth;sourceH=video.videoHeight;resize(sourceW,sourceH);resetCourt();requestWake();loopId=requestAnimationFrame(loop);
+ }catch(e){stop();guide('Camera could not start. Allow camera access in Safari and retry. '+(e.name||''));}
+}
+function resize(w,h){if(!(w>0&&h>0))return;let ratio=w/h;let aw=ratio>=1?768:Math.round(768*ratio);let ah=Math.round(aw/ratio);screen.width=analysis.width=aw;screen.height=analysis.height=ah;resetTracker();clearReplay()}
+function demo(){
+ stop();mode='demo';sourceW=768;sourceH=432;resize(sourceW,sourceH);corners=DEMO_CORNERS.map(p=>({...p}));map=makeMap(corners);demoStart=performance.now();$('color').value='yellow';colorChanged();guide('Simulated court: tap Start tracking to test the interface and sound. This is not an accuracy test.');setCall('idle','READY','Simulated court calibrated');requestWake();update();loopId=requestAnimationFrame(loop)
+}
+function xyp(p){return [p.x*screen.width,p.y*screen.height]}
+function polygon(g,ps){g.beginPath();ps.forEach((p,i)=>{let [x,y]=xyp(p);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath()}
+function drawDemo(now){
+ const w=analysis.width,h=analysis.height;ac.fillStyle='#43766d';ac.fillRect(0,0,w,h);
+ polygon(ac,DEMO_CORNERS);ac.fillStyle='#246e9b';ac.fill();ac.strokeStyle='#fff';ac.lineWidth=3;ac.stroke();
+ const d=DEMO_CORNERS;
+ function lerp(a,b,t){return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}}
+ ac.strokeStyle='#f4f6ee';ac.lineWidth=2;[.35,.65].forEach(t=>{ac.beginPath();ac.moveTo(...xyp(lerp(d[0],d[3],t)));ac.lineTo(...xyp(lerp(d[1],d[2],t)));ac.stroke()});
+ ac.beginPath();ac.moveTo(...xyp(lerp(d[0],d[1],.5)));ac.lineTo(...xyp(lerp(d[3],d[2],.5)));ac.stroke();
+ let seconds=(now-demoStart)/1000,cycle=Math.floor(seconds/2.6),t=seconds%2.6;
+ if(t<1.9){
+ let bx=[.51,.96,.82][cycle%3],by=.75,dt=t-.95;
+ // A deliberately clear falling and rising arc, for UI testing only.
+ let x=bx+dt*.16,y=by-Math.abs(dt)*.43;
+ ac.fillStyle='#d9f42c';ac.beginPath();ac.arc(x*w,y*h,5,0,Math.PI*2);ac.fill();
+ }
+}
+function convex(ps){
+ if(ps.length!==4)return false;let s=0,a=0;
+ for(let i=0;i<4;i++){let p=ps[i],q=ps[(i+1)%4],r=ps[(i+2)%4];let z=(q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x);if(Math.abs(z)<.0005)return false;if(s&&Math.sign(z)!==s)return false;s=Math.sign(z);a+=p.x*q.y-p.y*q.x}
+ return Math.abs(a)>.025;
+}
+// Projective transform from image coordinates to the regulation court's 20 x 44 ft floor.
+function makeMap(ps){
+ if(!convex(ps))return null;
+ const dest=[[0,0],[6.096,0],[6.096,13.4112],[0,13.4112]],a=[];
+ for(let i=0;i<4;i++){let {x,y}=ps[i],[u,v]=dest[i];a.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])}
+ for(let c=0;c<8;c++){let r=c;for(let i=c+1;i<8;i++)if(Math.abs(a[i][c])>Math.abs(a[r][c]))r=i;[a[c],a[r]]=[a[r],a[c]];let pivot=a[c][c];if(Math.abs(pivot)<1e-9)return null;for(let j=c;j<9;j++)a[c][j]/=pivot;for(let i=0;i<8;i++)if(i!==c){let f=a[i][c];for(let j=c;j<9;j++)a[i][j]-=f*a[c][j]}}
+ const h=a.map(r=>r[8]);
+ return p=>{const k=h[6]*p.x+h[7]*p.y+1;if(Math.abs(k)<.035)return null;return {x:(h[0]*p.x+h[1]*p.y+h[2])/k,y:(h[3]*p.x+h[4]*p.y+h[5])/k}}
+}
+function classify(p,m,margin){
+ const q=m?.(p);if(!q||!Number.isFinite(q.x+q.y)||q.x < -4||q.x>10.096||q.y< -5||q.y>18.4112)return {kind:'review',reason:'Bounce outside calibrated area'};
+ const d=Math.min(q.x,6.096-q.x,q.y,13.4112-q.y);
+ const distance=d>=0?d:Math.hypot(Math.max(-q.x,q.x-6.096,0),Math.max(-q.y,q.y-13.4112,0));
+ if(distance<=margin)return {kind:'review',reason:'Near a line — inspect replay',distance};
+ return {kind:d>0?'in':'out',reason:(distance*39.37).toFixed(0)+' in '+(d>0?'inside':'outside')+' court boundary (estimated)',distance}
+}
+function startCal(){
+ tracking=false;calibrating=true;sampling=false;corners=[];map=null;resetTracker();clearReplay();guide('Tap the outer corner at '+names[0]+'.');setCall('idle','SETUP','Mark all 4 corners');update()
+}
+function onScreen(e){
+ if(replay||mode==='off')return;const rect=screen.getBoundingClientRect();let x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+ if(x<0||x>1||y<0||y>1)return;
+ if(calibrating){corners.push({x,y});if(corners.length===4){map=makeMap(corners);calibrating=false;if(map){guide('Court calibrated. Select the ball color, then Start tracking.');setCall('idle','READY','Court calibrated')}else{corners=[];guide('Those corners do not form a valid court. Mark them again in order.');setCall('review','RETRY','Invalid court shape')}}else guide('Tap the outer corner at '+names[corners.length]+'.');update()}
+ else if(sampling){
+ const d=ac.getImageData(Math.min(analysis.width-1,Math.floor(x*analysis.width)),Math.min(analysis.height-1,Math.floor(y*analysis.height)),1,1).data;
+ let c=hsv(d[0],d[1],d[2]);if(c.s<.2||c.v<.25){guide('That sample is too gray or dark. Tap the bright center of the ball.');return}
+ sampledHue=c.h;sampledSat=c.s;sampledVal=c.v;$('color').querySelector('[value=sample]').disabled=false;$('color').value='sample';sampling=false;colorChanged();guide('Ball color sampled. Start tracking when ready.');update()
+ }
+}
+function hsv(r,g,b){let max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,h=0;if(d){if(max===r)h=60*((g-b)/d);else if(max===g)h=60*(2+(b-r)/d);else h=60*(4+(r-g)/d);if(h<0)h+=360}return {h,s:max?d/max:0,v:max/255}}
+function getColor(){return $('color').value==='sample'?{h:sampledHue,t:25,s:Math.max(.20,sampledSat*.56),v:Math.max(.25,sampledVal*.63),c:'hsl('+sampledHue+' 85% 56%)'}:presets[$('color').value]}
+function colorChanged(){$('swatch').style.background=getColor().c;resetTracker()}
+function ballCandidates(data,w,h,color){
+ const mask=new Uint8Array(w*h),seen=new Uint8Array(w*h);let n=0;
+ // Color segmentation plus new-pixel motion against the preceding processed frame.
+ for(let i=0,j=0;i<mask.length;i++,j+=4){
+ let r=data[j],g=data[j+1],b=data[j+2],max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+ if(max<255*color.v||d<max*color.s)continue;
+ let hue=max===r?60*(g-b)/d:max===g?60*(2+(b-r)/d):60*(4+(r-g)/d);
+ if(hue<0)hue+=360;let dist=Math.abs(hue-color.h);if(Math.min(dist,360-dist)>color.t)continue;
+ mask[i]=1;n++;
+ }
+ if(n>mask.length*.13){prevMask=mask;return []}
+ const old=prevMask,stack=new Int32Array(Math.max(n,1)),result=[];
+ for(let i=0;i<mask.length;i++)if(mask[i]&&!seen[i]){
+ let head=0,tail=1,sx=0,sy=0,minX=w,maxX=0,minY=h,maxY=0,moved=0;stack[0]=i;seen[i]=1;
+ while(head<tail){
+ let p=stack[head++],x=p%w,y=Math.floor(p/w);sx+=x;sy+=y;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);if(!old||!old[p])moved++;
+ const add=q=>{if(mask[q]&&!seen[q]){seen[q]=1;stack[tail++]=q}};
+ if(x>0)add(p-1);if(x<w-1)add(p+1);if(y>0)add(p-w);if(y<h-1)add(p+w);
+ if(y>0&&x>0)add(p-w-1);if(y>0&&x<w-1)add(p-w+1);if(y<h-1&&x>0)add(p+w-1);if(y<h-1&&x<w-1)add(p+w+1);
+ }
+ if(tail<3||tail>Math.max(180,w*h*.0012))continue;
+ let bw=maxX-minX+1,bh=maxY-minY+1,ar=bw/bh,fill=tail/(bw*bh),motion=moved/tail;
+ if(ar<.22||ar>4.5||fill<.28||motion<.10||bw>w*.055||bh>h*.075)continue;
+ result.push({x:(sx/tail+.5)/w,y:(sy/tail+.5)/h,bottom:(maxY+.5)/h,area:tail,r:Math.max(bw,bh)/2,motion,shape:Math.min(ar,1/ar)*fill})
+ }
+ prevMask=mask;return result;
+}
+function pick(candidates,t){
+ if(!candidates.length)return null;
+ let last=points.at(-1),prior=points.at(-2);
+ let best=null,bestScore=-Infinity,second=-Infinity;
+ for(let c of candidates){
+ let score=c.motion*1.5+c.shape;
+ if(c.area<5)score-=.35;
+ if(last){
+ let dt=(t-last.t)/1000;if(dt>.16)continue;
+ let px=last.x,py=last.y;if(prior&&last.t>prior.t){let s=Math.min(2,(t-last.t)/(last.t-prior.t));px+=Math.max(-.09,Math.min(.09,(last.x-prior.x)*s));py+=Math.max(-.11,Math.min(.11,(last.y-prior.y)*s))}
+ let d=Math.hypot(c.x-px,c.y-py),jump=Math.hypot(c.x-last.x,c.y-last.y);
+ if(jump>.18||d>.19)continue;score-=d*17+Math.abs(Math.log(c.area/last.area))*.38;
+ }
+ if(score>bestScore){second=bestScore;bestScore=score;best=c}else second=Math.max(second,score)
+ }
+ if(!best)return null;best.ambiguous=bestScore-second<.20;return best;
+}
+function detectBounce(ps){
+ if(ps.length<7)return null;let a=ps.slice(-7),b=a[3];
+ if(a[6].t-a[0].t>450||a.some((p,i)=>i>0&&p.t-a[i-1].t>105))return null;
+ let down=b.y-a[0].y,up=b.y-a[6].y;
+ if(down<.009||up<.009||b.y<a[2].y-.001||b.y<a[4].y-.001)return null;
+ // Two sustained slopes; reject inconsistent paths or extreme lateral discontinuities.
+ if(a[2].y<a[1].y-.003||a[1].y<a[0].y-.003||a[5].y>a[4].y+.003||a[6].y>a[5].y+.003)return null;
+ const amb=a.filter(p=>p.ambiguous).length;
+ let x1=(b.x-a[0].x)/(b.t-a[0].t),x2=(a[6].x-b.x)/(a[6].t-b.t);
+ let reliable=amb===0&&Math.abs(x1-x2)<.0010&&a.every(p=>p.area>=4);
+ return {p:{x:b.x,y:b.bottom},t:b.t,reliable,point:b};
+}
+function report(b,t){
+ if(t-lastCallAt<650)return;lastCallAt=t;
+ // Candidate bounces are not verified ball-ground contact in single-camera footage.
+ let res=classify(b.p,map,Number($('margin').value));
+ if(!b.reliable||fps<14)res={kind:'review',reason:'Uncertain tracking or low frame rate'};
+ const kind=res.kind;counts[kind]++;lastMarker={...b.p,kind,time:t};lastClip=frameBuffer.slice();
+ setCall(kind,kind.toUpperCase(),(mode==='demo'?'Demo · ':'Estimated · ')+res.reason);
+ records.unshift({kind,ts:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}),note:mode==='demo'?'demo':'estimate'});records=records.slice(0,6);
+ if(kind!=='review')speak(kind==='in'?'In':'Out');renderStats();update();
+}
+function renderStats(){$('nIn').textContent=counts.in;$('nOut').textContent=counts.out;$('nReview').textContent=counts.review;$('history').replaceChildren(...records.map(r=>{let li=document.createElement('li'),left=document.createElement('span'),right=document.createElement('span');left.textContent=r.kind.toUpperCase();right.textContent=r.ts+' · '+r.note;li.append(left,right);return li}))}
+function overlays(now){
+ if(corners.length){
+ ctx.lineWidth=2;ctx.strokeStyle='#c8f55d';ctx.setLineDash([7,5]);ctx.beginPath();corners.forEach((p,i)=>{i?ctx.lineTo(...xyp(p)):ctx.moveTo(...xyp(p))});if(corners.length===4)ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+ corners.forEach((p,i)=>{let [x,y]=xyp(p);ctx.fillStyle='#c8f55d';ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#102023';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText(String(i+1),x,y+4);ctx.textAlign='left'})
+ }
+ if(tracking&&points.length){
+ ctx.strokeStyle='#e0ff7b';ctx.lineWidth=2;ctx.beginPath();points.slice(-8).forEach((p,i)=>i?ctx.lineTo(...xyp(p)):ctx.moveTo(...xyp(p)));ctx.stroke();
+ const p=points.at(-1);ctx.beginPath();ctx.arc(...xyp(p),Math.max(9,p.r+4),0,Math.PI*2);ctx.stroke();
+ }
+ if(lastMarker&&now-lastMarker.time<2200){const p=lastMarker,[x,y]=xyp(p);ctx.lineWidth=3;ctx.strokeStyle=p.kind==='out'?'#ff7774':p.kind==='in'?'#c8f55d':'#ffce70';ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.stroke();ctx.font='bold 17px system-ui';ctx.fillStyle=ctx.strokeStyle;ctx.fillText(p.kind.toUpperCase(),Math.max(4,Math.min(screen.width-75,x+17)),Math.max(23,y-14))}
+}
+function loop(now){
+ if(mode==='off')return;loopId=requestAnimationFrame(loop);
+ if(replay)return;
+ // Follow actual video frames, rather than repeatedly processing a duplicated display frame.
+ if(mode==='camera'){
+ if(video.readyState<2)return;
+ if(video.videoWidth!==sourceW||video.videoHeight!==sourceH){sourceW=video.videoWidth;sourceH=video.videoHeight;resize(sourceW,sourceH);resetCourt();guide('Camera orientation changed. Mark the corners again.')}
+ if(video.currentTime===lastFrameTime)return;lastFrameTime=video.currentTime;
+ }
+ if(now-lastRender<25)return;lastRender=now;
+ if(mode==='demo')drawDemo(now);else ac.drawImage(video,0,0,analysis.width,analysis.height);
+ ctx.drawImage(analysis,0,0);
+ if(tracking){
+ if(lastProcessed){let inst=1000/Math.max(1,now-lastProcessed);fps=fps?fps*.84+inst*.16:inst}
+ lastProcessed=now;
+ let im=ac.getImageData(0,0,analysis.width,analysis.height);
+ if(points.length&&now-lastSeen>135)points=[];
+ let cand=pick(ballCandidates(im.data,analysis.width,analysis.height,getColor()),now);
+ if(cand){
+ cand.t=now;lastSeen=now;points.push(cand);if(points.length>12)points.shift();
+ let b=detectBounce(points);if(b)report(b,now);
+ liveStatus=cand.ambiguous?'Ambiguous ball — hold judgment':'Ball candidate tracked';
+ }else{liveStatus='Searching for ball';if(now-lastSeen>100)points=[]}
+ $('fps').textContent=(fps?Math.round(fps)+' fps':'—')+' · '+liveStatus;
+ }else $('fps').textContent='Preview';
+ overlays(now);
+ if(now-lastBufferTime>100){lastBufferTime=now;frameBuffer.push(ctx.getImageData(0,0,screen.width,screen.height));if(frameBuffer.length>28)frameBuffer.shift();if($('replayBtn').disabled)update()}
+}
+function toggleTrack(){
+ if(!map||replay)return;
+ tracking=!tracking;resetTracker();
+ if(tracking){setCall('idle','WATCHING','Looking for a moving ball');guide(mode==='demo'?'Simulation: wait for a few test trajectories.':'Tracking candidates. A missing call is not an IN call. Use human judgment.');if($('audio').checked)speak('Tracking started.')}
+ else {guide('Tracking paused. Camera preview remains active.');setCall('idle','PAUSED','Tap Start tracking to resume')}
+ update()
+}
+let clip=[];
+function replayFrame(i){if(!replay||!clip.length)return;let k=Math.max(0,Math.min(clip.length-1,Number(i)));screen.width=clip[k].width;screen.height=clip[k].height;ctx.putImageData(clip[k],0,0);$('replaySlider').value=k;$('fps').textContent='Frame '+(k+1)+' / '+clip.length}
+function openReplay(){
+ clip=(lastClip.length?lastClip:frameBuffer).slice();if(!clip.length)return;tracking=false;replay=true;resetTracker();$('replayBar').classList.add('show');$('replaySlider').max=clip.length-1;replayFrame(0);guide('Replay is sampled at about 10 frames per second. Scrub to inspect the apparent bounce.');setCall('idle','REPLAY','Tracking paused for review');update();playReplay()
+}
+function playReplay(){
+ if(replayTimer){clearInterval(replayTimer);replayTimer=null;$('playReplay').textContent='Play';return}
+ if(Number($('replaySlider').value)>=clip.length-1)replayFrame(0);$('playReplay').textContent='Pause';replayTimer=setInterval(()=>{let v=Number($('replaySlider').value)+1;if(v>=clip.length){clearInterval(replayTimer);replayTimer=null;$('playReplay').textContent='Play';return}replayFrame(v)},230)
+}
+function closeReplay(){if(replayTimer)clearInterval(replayTimer);replayTimer=null;replay=false;clip=[];$('playReplay').textContent='Play';$('replayBar').classList.remove('show');guide('Back to the live camera. Tap Start tracking to resume.');setCall('idle','PAUSED','Ready to resume');update()}
+$('cameraBtn').onclick=startCamera;$('demoBtn').onclick=demo;$('stopBtn').onclick=stop;$('calBtn').onclick=startCal;$('sampleBtn').onclick=()=>{tracking=false;calibrating=false;sampling=true;resetTracker();guide('Hold a ball still in the camera view and tap its bright center.');update()};$('trackBtn').onclick=toggleTrack;$('resetBtn').onclick=resetCourt;screen.addEventListener('click',onScreen);$('color').onchange=colorChanged;$('testAudio').onclick=()=>{speak('Line judge audio test. In. Out.',true);guide('If you heard this, audio is working. Check phone volume if not.')};$('replayBtn').onclick=openReplay;$('liveBtn').onclick=closeReplay;$('playReplay').onclick=playReplay;$('replaySlider').oninput=e=>{if(replayTimer){clearInterval(replayTimer);replayTimer=null;$('playReplay').textContent='Play'}replayFrame(e.target.value)};$('clearBtn').onclick=()=>{counts={in:0,out:0,review:0};records=[];renderStats()};window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+placeholder();update();
+</script>
+</body>
+</html>
